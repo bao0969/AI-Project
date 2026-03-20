@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Chẩn Đoán Bệnh Móng Tay</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0f1117;
+            --surface: #1a1d2e;
+            --surface2: #252840;
+            --accent: #6c63ff;
+            --accent2: #48cfad;
+            --danger: #ff6b6b;
+            --text: #e8eaf6;
+            --text-muted: #8b8fa8;
+            --border: rgba(255,255,255,0.08);
+            --radius: 16px;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        /* Animated background blobs */
+        body::before, body::after {
+            content: '';
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.12;
+            pointer-events: none;
+            z-index: 0;
+        }
+        body::before {
+            width: 500px; height: 500px;
+            background: var(--accent);
+            top: -100px; left: -100px;
+            animation: blob1 8s infinite alternate;
+        }
+        body::after {
+            width: 400px; height: 400px;
+            background: var(--accent2);
+            bottom: -100px; right: -100px;
+            animation: blob2 10s infinite alternate;
+        }
+        @keyframes blob1 { to { transform: translate(80px, 80px) scale(1.2); } }
+        @keyframes blob2 { to { transform: translate(-80px, -50px) scale(1.1); } }
+
+        .wrapper {
+            position: relative; z-index: 1;
+            width: 100%; max-width: 700px;
+        }
+
+        /* Header */
+        .header { text-align: center; margin-bottom: 32px; }
+        .header .badge {
+            display: inline-block;
+            background: rgba(108,99,255,0.2);
+            color: var(--accent);
+            font-size: 12px; font-weight: 600;
+            padding: 4px 12px; border-radius: 20px;
+            border: 1px solid rgba(108,99,255,0.4);
+            margin-bottom: 16px; letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+        .header h1 { font-size: 2rem; font-weight: 700; line-height: 1.2; }
+        .header h1 span { background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .header p { color: var(--text-muted); margin-top: 10px; font-size: 0.95rem; }
+
+        /* Card */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 32px;
+            backdrop-filter: blur(20px);
+        }
+
+        /* Model selector */
+        .model-selector { margin-bottom: 24px; }
+        .model-selector label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+        .model-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+        .model-tab {
+            flex: 1; min-width: 120px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1.5px solid var(--border);
+            background: var(--surface2);
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 0.82rem; font-weight: 500;
+            transition: all 0.2s;
+            text-align: center;
+        }
+        .model-tab:hover { border-color: var(--accent); color: var(--text); }
+        .model-tab.active { border-color: var(--accent); background: rgba(108,99,255,0.15); color: var(--accent); }
+        .model-tab .tag { font-size: 0.65rem; color: var(--text-muted); display: block; margin-top: 3px; }
+        .model-tab.active .tag { color: rgba(108,99,255,0.7); }
+
+        /* Drop zone */
+        .dropzone {
+            border: 2px dashed var(--border);
+            border-radius: var(--radius);
+            padding: 40px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        .dropzone:hover, .dropzone.drag-over {
+            border-color: var(--accent);
+            background: rgba(108,99,255,0.05);
+        }
+        .dropzone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+        .dropzone-icon { font-size: 2.5rem; margin-bottom: 12px; display: block; }
+        .dropzone p { color: var(--text-muted); font-size: 0.9rem; }
+        .dropzone p strong { color: var(--accent); }
+
+        /* Preview */
+        #preview-wrap { display: none; margin-top: 16px; border-radius: 12px; overflow: hidden; position: relative; }
+        #preview { width: 100%; max-height: 260px; object-fit: cover; display: block; }
+        #preview-wrap .change-btn {
+            position: absolute; bottom: 12px; right: 12px;
+            background: rgba(0,0,0,0.6); color: #fff;
+            border: none; padding: 6px 14px; border-radius: 8px;
+            font-size: 0.8rem; cursor: pointer; backdrop-filter: blur(8px);
+        }
+
+        /* Button */
+        .analyze-btn {
+            width: 100%; margin-top: 20px;
+            padding: 14px;
+            background: linear-gradient(135deg, var(--accent), #8360fd);
+            color: white; border: none; border-radius: 12px;
+            font-size: 1rem; font-weight: 600; cursor: pointer;
+            transition: all 0.3s; position: relative; overflow: hidden;
+        }
+        .analyze-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(108,99,255,0.4); }
+        .analyze-btn:active { transform: translateY(0); }
+        .analyze-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .analyze-btn .spinner {
+            display: inline-block; width: 18px; height: 18px;
+            border: 2.5px solid rgba(255,255,255,0.3);
+            border-top-color: white; border-radius: 50%;
+            animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 8px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Result */
+        #result { margin-top: 24px; }
+        .result-card {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            animation: fadeIn 0.4s ease;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+        .result-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 8px; }
+        .result-name { font-size: 1.4rem; font-weight: 700; color: var(--accent2); margin-bottom: 4px; }
+        .result-model { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 16px; }
+
+        /* Confidence bar */
+        .conf-bar-wrap { margin-bottom: 20px; }
+        .conf-bar-bg {
+            background: rgba(255,255,255,0.07);
+            border-radius: 999px; height: 10px; overflow: hidden;
+        }
+        .conf-bar { height: 100%; border-radius: 999px; transition: width 0.8s cubic-bezier(0.4,0,0.2,1); }
+        .conf-bar.high { background: linear-gradient(90deg, var(--accent2), #1dd1a1); }
+        .conf-bar.mid  { background: linear-gradient(90deg, #ffd32a, #ffb347); }
+        .conf-bar.low  { background: linear-gradient(90deg, var(--danger), #ff9f43); }
+        .conf-text { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.85rem; }
+        .conf-pct { font-weight: 600; }
+
+        /* Top-3 list */
+        .top3-title { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 10px; }
+        .top3-item {
+            display: flex; align-items: center; gap: 12px;
+            padding: 10px 14px;
+            background: rgba(255,255,255,0.04);
+            border-radius: 10px; margin-bottom: 8px;
+            transition: background 0.2s;
+        }
+        .top3-item:hover { background: rgba(255,255,255,0.07); }
+        .top3-rank { font-size: 1.1rem; width: 28px; text-align: center; }
+        .top3-name { flex: 1; font-size: 0.9rem; font-weight: 500; }
+        .top3-pct { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+        .top3-minibar { width: 60px; height: 6px; background: rgba(255,255,255,0.07); border-radius: 999px; overflow: hidden; }
+        .top3-minibar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+
+        .error-card {
+            background: rgba(255,107,107,0.1); border: 1px solid rgba(255,107,107,0.3);
+            border-radius: var(--radius); padding: 16px;
+            color: var(--danger); font-size: 0.9rem;
+        }
+
+        /* Disclaimer */
+        .disclaimer {
+            text-align: center; margin-top: 20px;
+            font-size: 0.75rem; color: var(--text-muted);
+            padding: 0 16px;
+        }
+    </style>
+</head>
+<body>
+<div class="wrapper">
+    <div class="header">
+        <span class="badge">🔬 AI Medical</span>
+        <h1>Chẩn Đoán Bệnh <span>Móng Tay</span></h1>
+        <p>Tải lên ảnh móng tay, AI sẽ phân tích và chẩn đoán 24 loại bệnh thường gặp</p>
+    </div>
+
+    <div class="card">
+        <!-- Model Selector -->
+        <div class="model-selector">
+            <label>⚙️ Chọn mô hình AI</label>
+            <div class="model-tabs" id="modelTabs">
+                <div class="model-tab active" data-model="mobilenet" onclick="selectModel(this)">
+                    MobileNetV2
+                    <span class="tag">⚡ Nhanh nhất</span>
+                </div>
+                <div class="model-tab" data-model="efficientnet" onclick="selectModel(this)">
+                    EfficientNetB0
+                    <span class="tag">⚖️ Cân bằng</span>
+                </div>
+                <div class="model-tab" data-model="resnet" onclick="selectModel(this)">
+                    ResNet50V2
+                    <span class="tag">🎯 Chính xác cao</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Drop zone -->
+        <div class="dropzone" id="dropzone">
+            <input type="file" id="imageInput" accept="image/*">
+            <span class="dropzone-icon">📷</span>
+            <p><strong>Nhấp để chọn ảnh</strong> hoặc kéo thả vào đây</p>
+            <p style="margin-top:6px; font-size:0.8rem;">Hỗ trợ JPG, PNG, WEBP</p>
+        </div>
+
+        <!-- Preview -->
+        <div id="preview-wrap">
+            <img id="preview" src="" alt="Ảnh xem trước">
+            <button class="change-btn" onclick="resetImage()">🔄 Đổi ảnh</button>
+        </div>
+
+        <!-- Analyze button -->
+        <button class="analyze-btn" id="analyzeBtn" onclick="uploadImage()">
+            🧠 Phân Tích Bằng AI
+        </button>
+
+        <!-- Result -->
+        <div id="result"></div>
+    </div>
+
+    <p class="disclaimer">⚠️ Kết quả chỉ mang tính tham khảo. Vui lòng gặp bác sĩ chuyên khoa để được chẩn đoán chính xác.</p>
+</div>
+
+<script>
+    let selectedModel = 'mobilenet';
+
+    function selectModel(el) {
+        document.querySelectorAll('.model-tab').forEach(t => t.classList.remove('active'));
+        el.classList.add('active');
+        selectedModel = el.dataset.model;
+    }
+
+    // Drag & Drop
+    const dz = document.getElementById('dropzone');
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+    dz.addEventListener('drop', e => {
+        e.preventDefault(); dz.classList.remove('drag-over');
+        const files = e.dataTransfer.files;
+        if (files.length > 0) handleFile(files[0]);
+    });
+
+    document.getElementById('imageInput').addEventListener('change', function() {
+        if (this.files.length > 0) handleFile(this.files[0]);
+    });
+
+    function handleFile(file) {
+        const reader = new FileReader();
+        reader.onload = e => {
+            document.getElementById('preview').src = e.target.result;
+            document.getElementById('preview-wrap').style.display = 'block';
+            dz.style.display = 'none';
+            document.getElementById('result').innerHTML = '';
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function resetImage() {
+        document.getElementById('preview-wrap').style.display = 'none';
+        dz.style.display = 'block';
+        document.getElementById('imageInput').value = '';
+        document.getElementById('result').innerHTML = '';
+    }
+
+    function uploadImage() {
+        const fileInput = document.getElementById('imageInput');
+        const file = fileInput.files[0];
+        const resultDiv = document.getElementById('result');
+        const btn = document.getElementById('analyzeBtn');
+
+        if (!file) { alert('Vui lòng chọn một hình ảnh!'); return; }
+
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner"></span> Đang phân tích...';
+        resultDiv.innerHTML = '';
+
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('model', selectedModel);
+
+        fetch('/predict', { method: 'POST', body: formData })
+        .then(r => r.json())
+        .then(data => {
+            btn.disabled = false;
+            btn.innerHTML = '🧠 Phân Tích Bằng AI';
+
+            if (data.error) {
+                resultDiv.innerHTML = `<div class='error-card'>❌ Lỗi: ${data.error}</div>`;
+                return;
+            }
+
+            const confVal = parseFloat(data.confidence);
+            const barClass = confVal >= 70 ? 'high' : confVal >= 40 ? 'mid' : 'low';
+
+            let top3HTML = '';
+            if (data.top3) {
+                const ranks = ['🥇','🥈','🥉'];
+                top3HTML = `<div class="top3-title">Top 3 kết quả có thể</div>`;
+                data.top3.forEach((item, i) => {
+                    const pct = parseFloat(item.confidence);
+                    top3HTML += `
+                        <div class="top3-item">
+                            <span class="top3-rank">${ranks[i]}</span>
+                            <span class="top3-name">${item.vi_name}</span>
+                            <div class="top3-minibar"><div class="top3-minibar-fill" style="width:${pct}%"></div></div>
+                            <span class="top3-pct">${item.confidence}</span>
+                        </div>`;
+                });
+            }
+
+            resultDiv.innerHTML = `
+                <div class="result-card">
+                    <div class="result-label">Kết quả chẩn đoán</div>
+                    <div class="result-name">${data.prediction}</div>
+                    <div class="result-model">🤖 Mô hình: ${data.model_used}</div>
+                    <div class="conf-bar-wrap">
+                        <div class="conf-text">
+                            <span>Độ tin cậy</span>
+                            <span class="conf-pct">${data.confidence}</span>
+                        </div>
+                        <div class="conf-bar-bg">
+                            <div class="conf-bar ${barClass}" style="width:0%" id="confBar"></div>
+                        </div>
+                    </div>
+                    ${top3HTML}
+                </div>`;
+
+            // Animate bar
+            setTimeout(() => {
+                document.getElementById('confBar').style.width = confVal + '%';
+            }, 50);
+        })
+        .catch(() => {
+            btn.disabled = false;
+            btn.innerHTML = '🧠 Phân Tích Bằng AI';
+            resultDiv.innerHTML = `<div class='error-card'>❌ Lỗi kết nối đến server!</div>`;
+        });
+    }
+</script>
+</body>
+</html>
